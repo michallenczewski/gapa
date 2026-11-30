@@ -2438,7 +2438,9 @@ function showDrop(t,e){
   let verb;
   if(e.altKey||dragSrcCopy) verb='Kopiuj';
   else { const d=devOfDest(t.path); verb=dragSrcDev==null||d==null?'Przenieś':(d===dragSrcDev?'Przenieś':'Kopiuj'); }
-  e.dataTransfer.dropEffect=verb==='Kopiuj'?'copy':'move';
+  // Windows: przeciąganie zaczęte w Gapie (startDrag) dopuszcza tylko „kopiuj” i „skrót” — przy „przenieś” system odrzucał upuszczenie
+  // i nic się nie działo. Dlatego przenoszenie zgłaszamy tam jako „skrót”; co naprawdę zrobić, i tak decyduje doTransfer.
+  e.dataTransfer.dropEffect=verb==='Kopiuj'?'copy':(!isMac&&dragSrc?'link':'move');
   dropLab.textContent=verb+' do „'+t.name+'”'+(verb==='Przenieś'&&!dragSrcCopy?'  ·  '+(isMac?'⌥':'Alt')+' kopiuje':'');
   dropLab.style.left=(e.clientX+16)+'px'; dropLab.style.top=(e.clientY+18)+'px'; dropLab.classList.add('on');
 }

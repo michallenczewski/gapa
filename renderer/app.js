@@ -2418,6 +2418,7 @@ function dropTarget(e){
   if(el.closest('#tray,#bdrop')) return {kind:'basket'};
   if(!api.transfer) return null;
   const t=el.closest('.tile.dir'); if(t&&t._it) return {kind:'dir',path:t._it.path,el:t,name:t._it.name};
+  const row=el.closest('.list tr'); if(row&&row._it&&row._it.kind==='dir') return {kind:'dir',path:row._it.path,el:row,name:row._it.name};   // folder w widoku listy
   const li=el.closest('#tree li,#favs li,#places li'); if(li&&li.title&&!li.classList.contains('none')) return {kind:'dir',path:li.title,el:li,name:(li.querySelector('.nm')||li).textContent};
   if(el.closest('#main')&&curPath&&!virt&&!deep&&!libActive()) return {kind:'here',path:curPath,el:null,name:api.basename(curPath)||curPath};
   return null;

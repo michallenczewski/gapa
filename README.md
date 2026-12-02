@@ -100,7 +100,7 @@ Najczęstsze skróty leżą pod lewą ręką, żeby prawa mogła zostać na mysz
 | ⌘[ ⌘] (Mac) / Alt+← Alt+→ (Windows) | wstecz / dalej po odwiedzonych miejscach (też strzałki < > i boczne przyciski myszy) |
 | ⌘/Ctrl + kółko, szczypnięcie | płynna zmiana wielkości miniatur; w podglądzie przybliżanie wokół kursora |
 | ⌘⌫ (Mac) / Delete (Windows) | przenieś do Kosza (foldery po potwierdzeniu); w koszyku tylko wyjmuje z koszyka |
-| ⌘C / ⌘X, potem ⌘V (Ctrl na Windows) | kopiuj albo wytnij zaznaczone pliki i foldery, wklej w bieżącym folderze, także w innym oknie Gapy. Skopiowane pliki wkleisz też w Eksploratorze i w Finderze (i z nich do Gapy); wycięcie przenosi tylko przy wklejeniu w Gapie — w Eksploratorze i Finderze wklei się kopia |
+| ⌘C / ⌘X, potem ⌘V (Ctrl na Windows) | kopiuj albo wytnij zaznaczone pliki i foldery, wklej w bieżącym folderze, także w innym oknie Gapy. Skopiowane pliki wkleisz też w Eksploratorze i w Finderze (i z nich do Gapy); wycięte pliki przenoszą się przy wklejeniu w Gapie i w Eksploratorze Windows; w Finderze wklei się kopia |
 | F2 | zmień nazwę (Enter zapisuje, Esc anuluje) |
 | ⌘Enter / Ctrl+Enter | otwórz w domyślnym programie |
 | ⌘Z / Ctrl+Z | cofnij ostatnie przeniesienie, kopiowanie albo zmianę nazwy |

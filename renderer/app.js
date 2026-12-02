@@ -737,20 +737,34 @@ document.addEventListener('paste',async e=>{
   // pliki skopiowane albo wycięte w Gapie (⌘C / ⌘X, w dowolnym oknie) wklejamy do bieżącego folderu
   clipLoad();
   let src=null;
-  if(!t&&api.clipReadFiles){
+  // pliki ze schowka podaje samo zdarzenie wklejenia (od ręki, bez pytania systemu); trzeba je odczytać przed pierwszym „await”
+  const cd=e.clipboardData, evFiles=cd&&api.pathForFile?[...cd.files].map(f=>api.pathForFile(f)).filter(Boolean):[], evEmpty=!cd||!cd.types.length;
+  if((!t||evFiles.length)&&api.clipReadFiles){
     // pliki w schowku systemowym: skopiowane w Gapie albo w Eksploratorze / Finderze
-    const sys=await api.clipReadFiles();
-    if(sys&&sys.length){ const k=new Set(sys.map(bKey)), same=fileClip&&fileClip.paths.length===sys.length&&fileClip.paths.every(p=>k.has(bKey(p))); src={paths:sys,cut:!!(same&&fileClip.cut)}; }
+    const age=fileClip?Date.now()-(fileClip.t||0):Infinity;
+    // tuż po ⌘C / ⌘X w Gapie schowek systemowy może jeszcze mieć poprzednią zawartość (zapis trwa około sekundy) — wtedy wierzymy Gapie
+    let sys=age<3000?fileClip.paths:evFiles.length?evFiles:await api.clipReadFiles();
+    // zapas: odczyt schowka systemowego się nie udał, a schowek nie ma nic innego — bierzemy to, co przed chwilą wycięto albo skopiowano w Gapie
+    if(!(sys&&sys.length)&&evEmpty&&age<12e4) sys=fileClip.paths;   // tylko przez 2 minuty
+    if(sys&&sys.length){
+      // porównanie bez względu na zapis znaków z ogonkami (schowek na Macu oddaje nazwy rozłożone, NFD)
+      const nk=p=>bKey(p).normalize('NFC'), k=new Set(sys.map(nk)), same=fileClip&&fileClip.paths.length===sys.length&&fileClip.paths.every(p=>k.has(nk(p)));
+      src=same?{paths:fileClip.paths,cut:!!fileClip.cut}:{paths:sys,cut:false};
+    }
   } else if(fileClip&&t&&t===fileClip.text) src=fileClip;
   if(!src&&!t&&fileClip&&!api.clipReadFiles) src=fileClip;
   if(src){
     e.preventDefault();
     if(!curPath||virt||deep){ zoomTip('Otwórz folder, do którego mają trafić pliki'); return; }
-    const c=src, r=await doTransfer(c.paths,{path:curPath,name:api.basename(curPath)||curPath},c.cut?'move':'copy');
+    const c=src;
+    // wycięte pliki mogły już zostać przeniesione gdzie indziej (np. wklejone w Eksploratorze) — wtedy nie ma czego wklejać
+    if(c.cut&&api.exists&&!(await Promise.all(c.paths.map(p=>api.exists(p)))).some(Boolean)){ clipSave(null); zoomTip('W schowku nie ma plików do wklejenia'); return; }
+    const r=await doTransfer(c.paths,{path:curPath,name:api.basename(curPath)||curPath},c.cut?'move':'copy');
     if(c.cut&&r&&r.done.length){ clipSave(null); navigator.clipboard.writeText('').catch(()=>{}); }
     return;
   }
   if(t&&!t.includes('\n')&&/^(["']?)(\/|~|[A-Za-z]:[\\/]|\\\\|file:\/\/)/.test(t)){ e.preventDefault(); goPath(t); }
+  else if(!t&&api.transfer) zoomTip('W schowku nie ma plików do wklejenia');
 });
 // ścieżka: nazwy folderów zawsze w całości; gdy się nie mieszczą, najwyższe chowamy pod jednym „…”
 // (klik pokazuje je w menu). Skraca się wyłącznie nazwa bieżącego folderu, gdy nie mieści się nawet sama.
@@ -2319,8 +2333,8 @@ document.addEventListener('keydown',e=>{
   if(mod&&!e.shiftKey&&!e.altKey&&(e.code==='KeyC'||e.code==='KeyX')&&api.transfer){
     const s=[...picked]; if(!s.length) return;
     if(e.code==='KeyX'&&virt==='basket'){ zoomTip('W koszyku pliki można skopiować, nie wyciąć'); return; }
-    e.preventDefault(); clipSave({paths:s.map(x=>x.path),cut:e.code==='KeyX',text:s.map(x=>x.path).join('\n')});
-    if(api.clipFiles) api.clipFiles(fileClip.paths); else navigator.clipboard.writeText(fileClip.text).catch(()=>{});
+    e.preventDefault(); clipSave({paths:s.map(x=>x.path),cut:e.code==='KeyX',text:s.map(x=>x.path).join('\n'),t:Date.now()});
+    if(api.clipFiles) api.clipFiles(fileClip.paths,fileClip.cut); else navigator.clipboard.writeText(fileClip.text).catch(()=>{});
     zoomTip((fileClip.cut?'Wycięto ':'Skopiowano ')+s.length+' — wklej ('+(isMac?'⌘V':'Ctrl+V')+') w docelowym folderze'); return;
   }
   if(mod&&k==='Enter'){ e.preventDefault(); const s=[...picked].slice(0,12); for(const x of s) api.openDefault(x.path); return; }

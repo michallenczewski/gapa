@@ -48,7 +48,7 @@ contextBridge.exposeInMainWorld('api', {
   libRoots: (roots, exts, force) => ipcRenderer.invoke('lib-roots', roots, exts, force),
   libSearch: (q, exts, names) => ipcRenderer.invoke('lib-search', q, exts, names),
   onLibStatus: cb => ipcRenderer.on('lib-status', (e, s) => cb(s)),
-  clipFiles: paths => ipcRenderer.invoke('clip-files', paths),
+  clipFiles: (paths, cut) => ipcRenderer.invoke('clip-files', paths, !!cut),
   clipReadFiles: () => ipcRenderer.invoke('clip-read-files'),
   mem: () => ipcRenderer.invoke('mem'),
   transfer: (paths, dest, mode) => ipcRenderer.invoke('transfer', paths, dest, mode),

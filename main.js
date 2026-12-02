@@ -801,18 +801,27 @@ const psq = s => "'" + String(s).replace(/'/g, "''") + "'";
 // schowek plików na Macu przez AppKit (JavaScript for Automation) — Finder czyta i zapisuje adresy plików (NSURL)
 const MAC_CLIP_WRITE = "ObjC.import('AppKit');function run(a){const pb=$.NSPasteboard.generalPasteboard;pb.clearContents;const arr=$.NSMutableArray.array;for(const p of a)arr.addObject($.NSURL.fileURLWithPath(p));return pb.writeObjects(arr);}";
 const MAC_CLIP_READ = "ObjC.import('AppKit');function run(){const pb=$.NSPasteboard.generalPasteboard;const o=$.NSDictionary.dictionaryWithObjectForKey($.NSNumber.numberWithBool(true),$.NSPasteboardURLReadingFileURLsOnlyKey);const r=pb.readObjectsForClassesOptions($.NSArray.arrayWithObject($.NSURL),o);if(!r||r.isNil())return '';const out=[];for(let i=0;i<r.count;i++)out.push(ObjC.unwrap(r.objectAtIndex(i).path));return out.join('\\n');}";
-ipcMain.handle('clip-files', async (e, paths) => {
+ipcMain.handle('clip-files', async (e, paths, cut) => {
   paths = (paths || []).filter(Boolean);
   if (!paths.length) return false;
   try {
     if (isWin) {
       // ścieżki idą przez stdin (bez limitu długości wiersza poleceń), a błąd PowerShella zwracamy oknu
-      const ok = await new Promise(res => {
+      const run = cmd => new Promise(res => {
         const ps = execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-          '[Console]::InputEncoding=[Text.Encoding]::UTF8; $p=@([Console]::In.ReadToEnd() -split "`n" | Where-Object { $_ }); Set-Clipboard -LiteralPath $p'],
+          '[Console]::InputEncoding=[Text.Encoding]::UTF8; $p=@([Console]::In.ReadToEnd() -split "`n" | Where-Object { $_ }); ' + cmd],
           { windowsHide: true }, err => res(!err));
         ps.stdin.on('error', () => {}); ps.stdin.end(paths.join('\n'), 'utf8');
       });
+      // wycięcie: obok listy plików zapisujemy „Preferred DropEffect” = przenieś (2), tak jak Eksplorator —
+      // dzięki temu wklejenie w Eksploratorze przenosi pliki, zamiast zostawiać kopię w starym miejscu
+      const CUT = "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Windows.Forms; " +
+        "$c=New-Object System.Collections.Specialized.StringCollection; $c.AddRange([string[]]$p); " +
+        "$d=New-Object System.Windows.Forms.DataObject; $d.SetFileDropList($c); " +
+        "$m=[System.IO.MemoryStream]::new([byte[]](2,0,0,0)); $d.SetData('Preferred DropEffect',$m); " +
+        "[System.Windows.Forms.Clipboard]::SetDataObject($d,$true)";
+      let ok = cut ? await run(CUT) : false;
+      if (!ok) ok = await run('Set-Clipboard -LiteralPath $p');   // kopiowanie, a przy wycięciu zapas, gdyby się nie udało
       if (!ok) return false;
     } else if (isMac) {
       // pliki do schowka tak jak robi to Finder: adresy plików przez NSPasteboard (⌘V w Finderze wkleja kopie)

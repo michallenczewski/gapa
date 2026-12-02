@@ -654,7 +654,12 @@ function otStart() {
         otWait.delete(m.id); clearTimeout(w.t); w.res(m.png ? Buffer.from(m.png, 'base64') : null);
       }
     });
-    c.proc.on('exit', () => { clearTimeout(t); res(false); if (ot === c) otKill(); });
+    // proces może zniknąć między pytaniami (zabity po zawieszeniu, antywirus): pisanie do niego zgłasza wtedy błąd
+    // poza try/catch — bez tych dwóch obsług program pokazywał okno „write EPIPE”
+    const gone = () => { clearTimeout(t); res(false); if (ot === c) otKill(); };
+    c.proc.on('exit', gone);
+    c.proc.on('error', gone);
+    c.proc.stdin.on('error', gone);
   });
   ot = c; return c;
 }
@@ -665,7 +670,7 @@ async function osThumbAway(p, size) {
     const id = ++otId;
     const t = setTimeout(() => { if (otWait.has(id)) { otWait.delete(id); res(null); otKill(); } }, 12000);
     otWait.set(id, { res, t });
-    try { c.proc.stdin.write(JSON.stringify({ id, p, s: size }) + '\n'); } catch (e) { clearTimeout(t); otWait.delete(id); res(null); }
+    try { if (!c.proc.stdin.writable) throw 0; c.proc.stdin.write(JSON.stringify({ id, p, s: size }) + '\n'); } catch (e) { clearTimeout(t); otWait.delete(id); res(null); }
   });
 }
 ipcMain.handle('os-thumb', (e, p, size) => (isWin && Date.now() > otBroken) ? osThumbAway(p, size) : osThumbHere(p, size));
@@ -1013,6 +1018,7 @@ function peekStart() {
       else if (m.t === 'sel' && peekVisible && m.path && peekSupported(m.path)) peekWin.webContents.send('peek-open', m.path);
     }
   });
+  peekProc.on('error', () => {}); peekProc.stdin.on('error', () => {});   // zniknięcie procesu nie może wywołać okna błędu
   peekProc.on('exit', () => { peekProc = null; if (settings.peek && !quitting) setTimeout(peekStart, 3000); });
 }
 function peekStop() { if (peekProc) { try { peekProc.kill(); } catch (e) {} peekProc = null; } peekHide(); }

@@ -6,6 +6,8 @@
 //   → {"t":"key","k":"ArrowLeft"}     strzałki / Enter / Backspace przy podglądzie kilku plików (zaznaczenie zostaje)
 //   → {"t":"esc"}                       Esc w Eksploratorze, gdy podgląd jest otwarty
 //   → {"t":"sel","path":"C:\\..."}      zmiana zaznaczenia strzałkami, gdy podgląd jest otwarty
+//                                       (w widoku szczegółów i zawartości strzałki w bok zamieniamy na górę/dół:
+//                                        tam Eksplorator nie ma dla nich użytecznego znaczenia, a podgląd ma iść dalej)
 //   ← open 1 / open 0                   Gapa mówi, czy podgląd jest widoczny
 //   ← multi 1 / multi 0                 podgląd kilku plików: klawisze nawigacji idą do Gapy, nie do Eksploratora
 //   ← pass                              Gapa nie obsługuje pliku — oddaj spację Eksploratorowi
@@ -64,6 +66,7 @@ static class GapaSpacja
     static HookProc hookProc;                       // trzymamy referencję, żeby GC nie zebrał delegata
     static volatile bool previewOpen = false;
     static volatile bool previewMulti = false;
+    static volatile bool sideAsVertical = false;    // widok Eksploratora z plikami w jednej kolumnie (szczegóły, zawartość)
     static volatile bool spaceHeld = false;         // spacja przechwycona i jeszcze nie puszczona
     static readonly BlockingCollection<string> jobs = new BlockingCollection<string>();
     static readonly object outLock = new object();
@@ -149,6 +152,8 @@ static class GapaSpacja
     // Zasada haka: zatrzymujemy WYŁĄCZNIE
     //   • samą spację (bez Ctrl, Alt, Shift i Win), gdy fokus ma lista plików w Eksploratorze albo na pulpicie — to wywołanie podglądu,
     //   • Esc oraz strzałki, PageUp/PageDown, Home/End, Enter i Backspace bez modyfikatorów — tylko gdy podgląd jest otwarty.
+    //     Przy podglądzie jednego pliku zatrzymujemy tylko strzałki w bok i tylko w widoku z jedną kolumną plików
+    //     (szczegóły, zawartość): Eksplorator dostaje za nie strzałkę w górę albo w dół.
     // Każde inne zdarzenie (wszystkie kombinacje z modyfikatorami, klawisze F, cyfry, skróty plików .lnk, PowerToys,
     // zdarzenia wstrzyknięte przez inne programy) idzie od razu dalej przez CallNextHookEx, bez żadnych wywołań systemowych.
     static long spaceAt = 0;                        // kiedy widzieliśmy ostatnie zdarzenie przechwyconej spacji
@@ -223,6 +228,16 @@ static class GapaSpacja
                     if (down || up) return (IntPtr)1;
                 }
             }
+            else if ((vk == 0x25 || vk == 0x27) && sideAsVertical)
+            {
+                // jedna kolumna plików: lewo/prawo to poprzedni/następny plik — Eksplorator dostaje zamiast nich górę/dół
+                if (ExplorerFront(out fg, out list) && list)
+                {
+                    if (down) jobs.Add(vk == 0x25 ? "step|38" : "step|40");
+                    if (up) jobs.Add("sel|" + fg.ToInt64());
+                    if (down || up) return (IntPtr)1;
+                }
+            }
             else if (up && IsNavKey(vk))
             {
                 if (ExplorerFront(out fg, out list) && list) jobs.Add("sel|" + fg.ToInt64());   // zdarzenie idzie dalej, tylko podgląd podąża za zaznaczeniem
@@ -254,6 +269,7 @@ static class GapaSpacja
                 if (job == "esc") { Send("{\"t\":\"esc\"}"); continue; }
                 if (job.StartsWith("key|")) { Send("{\"t\":\"key\",\"k\":" + Json(job.Substring(4)) + "}"); continue; }
                 var parts = job.Split('|');
+                if (parts[0] == "step") { Tap(ushort.Parse(parts[1]), 1); continue; }
                 IntPtr fg = new IntPtr(long.Parse(parts[1]));
                 if (parts[0] == "space")
                 {
@@ -333,6 +349,8 @@ static class GapaSpacja
     static string Collect(dynamic doc, System.Collections.Generic.List<string> all)
     {
         string focus = null;
+        // 4 = szczegóły, 8 = zawartość (FOLDERVIEWMODE); w pozostałych widokach strzałki w bok mają własny sens
+        try { int vm = (int)doc.CurrentViewMode; sideAsVertical = vm == 4 || vm == 8; } catch (Exception) { sideAsVertical = false; }
         try { dynamic item = doc.FocusedItem; if (item != null) focus = (string)item.Path; } catch (Exception) { }
         if (all != null)
         {
@@ -347,11 +365,14 @@ static class GapaSpacja
         return focus;
     }
 
-    static void Reinject()
+    static void Reinject() { Tap((ushort)VK_SPACE, 0); }
+
+    // naciśnięcie i puszczenie klawisza; ext = 1 dla strzałek (KEYEVENTF_EXTENDEDKEY). Nasz hak pomija zdarzenia wstrzyknięte.
+    static void Tap(ushort vk, uint ext)
     {
         var inputs = new INPUT[2];
-        inputs[0].type = 1; inputs[0].u.ki.wVk = (ushort)VK_SPACE;
-        inputs[1].type = 1; inputs[1].u.ki.wVk = (ushort)VK_SPACE; inputs[1].u.ki.dwFlags = 2;   // KEYEVENTF_KEYUP
+        inputs[0].type = 1; inputs[0].u.ki.wVk = vk; inputs[0].u.ki.dwFlags = ext;
+        inputs[1].type = 1; inputs[1].u.ki.wVk = vk; inputs[1].u.ki.dwFlags = ext | 2;   // KEYEVENTF_KEYUP
         SendInput(2, inputs, Marshal.SizeOf(typeof(INPUT)));
     }
 
